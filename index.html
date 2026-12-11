@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LivePulse — Real-Time Audience Interaction</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- PeerJS for zero-backend WebRTC real-time sync on GitHub Pages -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Supabase JS v2 for 70-200+ participant Realtime Broadcast & Presence -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- QRCode generator for easy mobile joining -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to Home">
+        <span class="brand-logo">⚡</span>
+        <span class="brand-name">LivePulse</span>
+      </div>
+      <div class="topbar-status" id="topbar-status"></div>
+      <div class="topbar-actions" id="topbar-actions">
+        <button id="btn-start-host" class="btn btn-sm btn-ghost">🔒 Presenter Login</button>
+      </div>
+    </header>
+
+    <!-- View: Landing -->
+    <main id="view-landing" class="view active">
+      <section class="hero">
+        <div class="hero-badge">Zero-Backend • GitHub Pages Ready • 10+ Participants</div>
+        <h1>Interactive Polls, Word Clouds &amp; Live Q&amp;A</h1>
+        <p class="hero-sub">
+          Host live sessions right from your browser. Share a room code or QR code and collect real-time responses from your audience—no server or sign-up required.
+        </p>
+
+        <div class="landing-cards landing-single">
+          <div class="card role-card join-card">
+            <div class="card-icon">📱</div>
+            <h2>Join a Live Session</h2>
+            <p>Enter the 6-character room code and passcode shown on the presenter's screen to participate live.</p>
+            <form id="form-join-landing" class="join-form">
+              <input
+                type="text"
+                id="input-room-code"
+                class="input code-input"
+                placeholder="ROOM CODE"
+                maxlength="8"
+                autocomplete="off"
+                required
+              />
+              <input
+                type="text"
+                id="input-passcode"
+                class="input code-input"
+                placeholder="PASSCODE (IF REQUIRED)"
+                maxlength="12"
+                autocomplete="off"
+              />
+              <input
+                type="text"
+                id="input-participant-name"
+                class="input"
+                placeholder="Your name (optional)"
+                maxlength="24"
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-accent btn-lg">Join Live</button>
+            </form>
+            <div id="join-error" class="error-text hidden"></div>
+          </div>
+        </div>
+
+        <div class="feature-strip">
+          <span>📊 Live Bar Polls</span>
+          <span>☁️ Dynamic Word Clouds</span>
+          <span>💬 One-Word &amp; Short Answers</span>
+          <span>⭐ Rating Scales</span>
+          <span>📥 CSV / JSON Export</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- View: Presenter Studio (Builder + Live Presentation) -->
+    <main id="view-host" class="view">
+      <div class="host-layout">
+        <!-- Left Sidebar: Question Deck -->
+        <aside class="deck-sidebar">
+          <div class="sidebar-header">
+            <h3>Question Deck</h3>
+            <button id="btn-add-question" class="btn btn-sm btn-primary">+ Add</button>
+          </div>
+          <div id="question-list" class="question-list"></div>
+          <div class="sidebar-footer">
+            <button id="btn-export-deck" class="btn btn-sm btn-ghost" title="Export deck JSON">Export Deck</button>
+            <label class="btn btn-sm btn-ghost" title="Import deck JSON">
+              Import
+              <input type="file" id="input-import-deck" accept=".json" hidden />
+            </label>
+          </div>
+        </aside>
+
+        <!-- Center: Editor or Live Stage -->
+        <section class="host-main">
+          <!-- Mode Tabs -->
+          <div class="host-toolbar">
+            <div class="mode-tabs">
+              <button id="tab-edit" class="tab-btn active">✏️ Edit Question</button>
+              <button id="tab-present" class="tab-btn">🚀 Live Stage</button>
+            </div>
+            <div class="host-session-controls">
+              <span id="host-room-badge" class="room-badge hidden">
+                Code: <strong id="host-room-code">------</strong>
+              </span>
+              <span id="host-peer-count" class="peer-badge hidden">
+                👥 <strong id="peer-count-num">0</strong> connected
+              </span>
+              <button id="btn-go-live" class="btn btn-accent">Go Live</button>
+              <button id="btn-end-live" class="btn btn-danger hidden">End Session</button>
+            </div>
+          </div>
+
+          <!-- Panel: Question Editor -->
+          <div id="panel-edit" class="host-panel active">
+            <div class="editor-card card">
+              <div class="form-row">
+                <label class="label">Question Format</label>
+                <div class="type-selector" id="editor-type-selector">
+                  <button type="button" class="type-chip" data-type="poll">📊 Poll</button>
+                  <button type="button" class="type-chip" data-type="wordcloud">☁️ Word Cloud</button>
+                  <button type="button" class="type-chip" data-type="oneword">🔤 One Word</button>
+                  <button type="button" class="type-chip" data-type="short_answer">💬 Short Answer</button>
+                  <button type="button" class="type-chip" data-type="scale">⭐ Rating Scale</button>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label class="label" for="editor-prompt">Question Prompt</label>
+                <input type="text" id="editor-prompt" class="input input-lg" placeholder="Ask your audience something..." maxlength="180" />
+              </div>
+
+              <div class="form-row">
+                <label class="label" for="editor-subtitle">Subtitle / Instructions (optional)</label>
+                <input type="text" id="editor-subtitle" class="input" placeholder="e.g. Pick the best option or type 1-3 words" maxlength="140" />
+              </div>
+
+              <!-- Poll-specific options -->
+              <div id="editor-poll-section" class="form-row hidden">
+                <label class="label">Poll Options</label>
+                <div id="editor-options-list" class="options-editor-list"></div>
+                <button type="button" id="btn-add-option" class="btn btn-sm btn-ghost">+ Add Option</button>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="editor-multi-select" />
+                  <span>Allow participants to select multiple options</span>
+                </label>
+              </div>
+
+              <!-- Wordcloud / One-word options -->
+              <div id="editor-word-section" class="form-row hidden">
+                <label class="label" for="editor-max-entries">Responses per participant</label>
+                <select id="editor-max-entries" class="input input-sm">
+                  <option value="1">1 submission</option>
+                  <option value="2">Up to 2 submissions</option>
+                  <option value="3">Up to 3 submissions</option>
+                </select>
+              </div>
+
+              <!-- Scale options -->
+              <div id="editor-scale-section" class="form-row hidden">
+                <div class="scale-config-grid">
+                  <div>
+                    <label class="label" for="editor-scale-max">Scale Range</label>
+                    <select id="editor-scale-max" class="input">
+                      <option value="5">1 to 5</option>
+                      <option value="10">1 to 10</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label" for="editor-scale-low">Low Label</label>
+                    <input type="text" id="editor-scale-low" class="input" placeholder="Strongly Disagree" maxlength="30" />
+                  </div>
+                  <div>
+                    <label class="label" for="editor-scale-high">High Label</label>
+                    <input type="text" id="editor-scale-high" class="input" placeholder="Strongly Agree" maxlength="30" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="editor-footer">
+                <button type="button" id="btn-duplicate-question" class="btn btn-ghost">Duplicate</button>
+                <button type="button" id="btn-delete-question" class="btn btn-danger-outline">Delete Question</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel: Live Presentation Stage -->
+          <div id="panel-present" class="host-panel">
+            <div class="stage-wrapper">
+              <!-- Join Banner -->
+              <div class="stage-join-bar" id="stage-join-bar">
+                <div class="join-bar-info">
+                  <span class="join-label">Join at <strong id="stage-join-url">...</strong> with code</span>
+                  <span class="join-code-big" id="stage-room-code">------</span>
+                  <span class="join-label">Passcode:</span>
+                  <span class="join-passcode-big" id="stage-passcode">----</span>
+                  <button id="btn-regen-passcode" class="btn btn-sm btn-ghost" title="Generate new passcode">🔄</button>
+                  <button id="btn-copy-link" class="btn btn-sm btn-ghost">📋 Copy Link</button>
+                  <button id="btn-toggle-qr" class="btn btn-sm btn-ghost">📱 QR Code</button>
+                </div>
+                <div class="join-bar-controls">
+                  <button id="btn-simulate" class="btn btn-sm btn-ghost" title="Simulate 10 participant responses">🤖 Simulate 10</button>
+                  <button id="btn-toggle-results" class="btn btn-sm btn-ghost">👁️ Hide Results</button>
+                  <button id="btn-toggle-lock" class="btn btn-sm btn-ghost">🔓 Open</button>
+                  <button id="btn-clear-responses" class="btn btn-sm btn-ghost">🗑️ Clear</button>
+                  <button id="btn-export-results" class="btn btn-sm btn-ghost">📥 Export CSV</button>
+                </div>
+              </div>
+
+              <!-- QR Modal / Popover -->
+              <div id="qr-popover" class="qr-popover hidden">
+                <div id="qr-code-container"></div>
+                <div class="qr-details">
+                  <div>Room Code: <strong id="qr-room-code">------</strong></div>
+                  <div>Passcode: <strong id="qr-passcode">----</strong></div>
+                </div>
+                <p>Scan to join the live session</p>
+                <button id="btn-close-qr" class="btn btn-sm btn-ghost">Hide QR</button>
+              </div>
+
+              <!-- Active Question Stage -->
+              <div class="stage-card card">
+                <div class="stage-question-header">
+                  <span class="stage-q-badge" id="stage-q-index">Question 1 of 4</span>
+                  <span class="stage-response-count" id="stage-response-count">0 responses</span>
+                </div>
+                <h2 class="stage-prompt" id="stage-prompt">Question prompt appears here</h2>
+                <p class="stage-subtitle" id="stage-subtitle"></p>
+
+                <!-- Visualization Container -->
+                <div id="stage-viz" class="stage-viz"></div>
+              </div>
+
+              <!-- Slide Navigation -->
+              <div class="stage-nav">
+                <button id="btn-prev-slide" class="btn btn-ghost">← Previous</button>
+                <div id="stage-dots" class="stage-dots"></div>
+                <button id="btn-next-slide" class="btn btn-primary">Next →</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- View: Participant -->
+    <main id="view-participant" class="view">
+      <div class="participant-container">
+        <div class="card participant-card">
+          <div class="participant-header">
+            <span class="room-pill" id="p-room-badge">Room: ------</span>
+            <span class="conn-pill" id="p-conn-status">Connecting...</span>
+          </div>
+
+          <div id="p-waiting" class="p-state hidden">
+            <div class="pulse-dot"></div>
+            <h3>Connected! Waiting for presenter...</h3>
+            <p>The current question will appear here automatically.</p>
+          </div>
+
+          <div id="p-passcode-prompt" class="p-state hidden">
+            <h3>🔒 Passcode Required</h3>
+            <p id="p-passcode-msg">Enter the passcode shown on the presenter's screen to join.</p>
+            <form id="p-passcode-form" class="join-form">
+              <input
+                type="text"
+                id="p-passcode-input"
+                class="input code-input"
+                placeholder="ENTER PASSCODE"
+                maxlength="12"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn btn-primary btn-lg">Unlock &amp; Join</button>
+            </form>
+          </div>
+
+          <div id="p-question-area" class="p-state hidden">
+            <span class="p-q-type" id="p-q-type">POLL</span>
+            <h2 id="p-prompt">Question</h2>
+            <p class="p-subtitle" id="p-subtitle"></p>
+
+            <!-- Dynamic input area -->
+            <form id="p-response-form">
+              <div id="p-input-container"></div>
+              <button type="submit" id="p-submit-btn" class="btn btn-primary btn-lg btn-block">Submit Response</button>
+            </form>
+
+            <div id="p-submitted-banner" class="submitted-banner hidden">
+              ✅ Response submitted! Waiting for the next question...
+            </div>
+            <div id="p-locked-banner" class="locked-banner hidden">
+              🔒 Responses are currently paused by the presenter.
+            </div>
+          </div>
+
+          <div id="p-disconnected" class="p-state hidden">
+            <h3>Session Ended or Disconnected</h3>
+            <p id="p-disconnect-reason">The presenter closed the session or the connection was lost.</p>
+            <button id="btn-p-reconnect" class="btn btn-primary">Try Reconnecting</button>
+            <button id="btn-p-leave" class="btn btn-ghost">Back to Home</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Presenter Login Modal -->
+  <div id="modal-presenter-login" class="modal-backdrop hidden">
+    <div class="card modal-card">
+      <h3>🔒 Presenter Login</h3>
+      <p class="modal-sub">Enter your Presenter Password to build questions and start a live session.</p>
+      <form id="form-presenter-login" class="join-form">
+        <input
+          type="password"
+          id="input-presenter-password"
+          class="input"
+          placeholder="Presenter Password"
+          autocomplete="current-password"
+          required
+        />
+        <div id="presenter-login-error" class="error-text hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-presenter-login" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Unlock Studio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="config.js"></script>
+  <script src="transport.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
